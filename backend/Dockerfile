@@ -1,0 +1,16 @@
+FROM python:3.12-slim AS base
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ARG INSTALL_PLAYWRIGHT=true
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+# Chromium for permitted page rendering (lazy-loaded A+ images). Disable with --build-arg INSTALL_PLAYWRIGHT=false
+RUN if [ "$INSTALL_PLAYWRIGHT" = "true" ]; then python -m playwright install --with-deps chromium && chmod -R a+rX /ms-playwright; fi
+COPY app ./app
+RUN useradd -m -u 10001 app && mkdir -p /data/media && chown -R app /data /app && chmod -R a+rX /app
+# HOME that works for any UID (LOCAL_UID override when media is saved to a folder on your computer)
+ENV HOME=/tmp
+USER app
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
