@@ -16,7 +16,7 @@ Paste URLs / CSV  ->  Review  ->  Background extraction (Celery)  ->  Product ga
 | API | Python 3.12, FastAPI, SQLAlchemy 2, Pydantic 2 |
 | Jobs | Celery 5 + Redis (per-product jobs, retries, auto-resume of interrupted jobs) |
 | Data | PostgreSQL 16 (`schema.sql`) |
-| Media | Your choice: S3-compatible storage (bundled S3Proxy, or AWS S3 / R2 / B2 / Spaces), **or a plain folder on your own computer** |
+| Media | Your choice: S3-compatible storage (bundled S3Proxy, AWS S3 / R2 / B2 / Spaces, MinIO, or RustFS), **or a plain folder on your own computer** |
 | Extraction | Marketplace adapters, HTML/structured-data parser, optional Playwright rendering, optional official Amazon API (Creators API) adapter, ffmpeg for unencrypted HLS |
 | Ops | Docker Compose (nginx, frontend, API, worker, beat, Postgres, Redis, S3) |
 
@@ -43,7 +43,7 @@ docker compose down
 
 ### Saving media to a folder on your computer instead of S3
 
-Both options are supported; pick one in `.env`:
+All storage options are supported; pick one in `.env`:
 
 ```bash
 STORAGE_BACKEND=local
@@ -56,6 +56,11 @@ Images, videos, thumbnails and finished ZIP exports are then written as normal f
 `MEDIA_DIR/ws/<workspace>/products/<MARKETPLACE>_<ASIN>/…` and `MEDIA_DIR/exports/…`. No S3 keys are needed
 (the bundled S3 service still starts but stays unused). Switch back any time with `STORAGE_BACKEND=s3`. Media
 saved under one option isn't moved automatically when you switch.
+
+To use a self-hosted MinIO or RustFS server instead, set `STORAGE_BACKEND=minio` or `STORAGE_BACKEND=rustfs`
+and configure `S3_ENDPOINT_URL`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` for that
+server. Both implement the S3 API, so no AWS account is required. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#using-your-laptop-as-s3-compatible-storage).
 
 Local development without Docker for the app processes: see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#local-development).
 

@@ -1,0 +1,18 @@
+name: amazon-media-storage
+
+services:
+  rustfs:
+    image: rustfs/rustfs:latest
+    command: ["/data"]
+    env_file: .env.storage
+    environment:
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    volumes:
+      - ./media/rustfs:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    restart: unless-stopped

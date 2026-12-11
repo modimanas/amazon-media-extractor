@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=Path(__file__).resolve().parents[2] / ".env",
+        env_file=Path(__file__).resolve().parents[2] / ".env.backend",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -19,8 +19,8 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
-    # Storage: "s3" (any S3-compatible service) or "local" (a plain folder on this computer)
-    storage_backend: str = "s3"
+    # Storage: "s3" (AWS/R2/S3Proxy), "minio"/"rustfs" (self-hosted S3-compatible), or "local"
+    storage_backend: str = "s3"  # default alredy set by .env file, but can be overridden by env var STORAGE_BACKEND
     storage_local_root: str = "/data/media"
     s3_endpoint_url: str | None = None
     s3_region: str = "us-east-1"

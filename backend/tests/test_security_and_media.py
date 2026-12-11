@@ -201,3 +201,80 @@ def test_local_folder_storage(tmp_path):
         st.put_bytes("../escape.jpg", b"x", "image/jpeg")
     st.delete("ws/a/products/IN_B0TESTIN01/x.jpg")
     assert st.size("ws/a/products/IN_B0TESTIN01/x.jpg") is None
+
+
+@pytest.mark.parametrize("backend", ["s3", "minio", "rustfs"])
+def test_s3_compatible_storage_backends_use_boto3(monkeypatch, backend):
+    from types import SimpleNamespace
+
+    from app.services import storage
+
+    settings = SimpleNamespace(
+        storage_backend=backend,
+        s3_bucket="ame-media",
+        s3_endpoint_url="https://storage.example.test",
+        s3_region="us-east-1",
+        s3_access_key="test-access-key",
+        s3_secret_key="test-secret-key",
+    )
+    monkeypatch.setattr(storage, "get_settings", lambda: settings)
+    storage.set_storage(None)
+    try:
+        client = storage.get_storage()
+        assert isinstance(client, storage.S3Storage)
+        assert client.client.meta.endpoint_url == "https://storage.example.test"
+        assert client.client.meta.config.s3["addressing_style"] == "path"
+    finally:
+        storage.set_storage(None)
+
+
+def test_rustfs_file_upload_uses_single_put_object(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from app.services import storage
+
+    uploaded = {}
+
+    class FakeS3Client:
+        def put_object(self, **kwargs):
+            uploaded.update({key: value for key, value in kwargs.items() if key != "Body"})
+            uploaded["Body"] = kwargs["Body"].read()
+
+        def upload_file(self, *_args, **_kwargs):
+            pytest.fail("RustFS file uploads should avoid multipart upload")
+
+    monkeypatch.setattr("boto3.client", lambda *_args, **_kwargs: FakeS3Client())
+    monkeypatch.setattr(storage, "get_settings", lambda: SimpleNamespace(
+        storage_backend="rustfs",
+        s3_bucket="ame-media",
+        s3_endpoint_url="https://storage.example.test",
+        s3_region="us-east-1",
+        s3_access_key="test-access-key",
+        s3_secret_key="test-secret-key",
+    ))
+
+    path = tmp_path / "video.mp4"
+    path.write_bytes(b"video data")
+    storage.S3Storage().put_file("videos/test.mp4", str(path), "video/mp4")
+
+    assert uploaded == {
+        "Bucket": "ame-media",
+        "Key": "videos/test.mp4",
+        "ContentLength": len(b"video data"),
+        "ContentType": "video/mp4",
+        "Body": b"video data",
+    }
+
+
+def test_unknown_storage_backend_is_rejected(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import storage
+
+    monkeypatch.setattr(storage, "get_settings", lambda: SimpleNamespace(storage_backend="unknown"))
+    storage.set_storage(None)
+    try:
+        with pytest.raises(ValueError, match="Unsupported storage backend"):
+            storage.get_storage()
+    finally:
+        storage.set_storage(None)

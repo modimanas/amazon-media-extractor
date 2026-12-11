@@ -39,6 +39,8 @@ Build without Chromium (smaller image, HTTP-only fetching):
 
 - **S3-compatible (default, `STORAGE_BACKEND=s3`)**: the bundled `s3` service (S3Proxy on a Docker volume),
   or any managed S3 service (see below).
+- **Self-hosted MinIO (`STORAGE_BACKEND=minio`)**: configure the same S3 endpoint, bucket, region and
+  credentials to use a MinIO server. See the laptop setup below.
 - **Folder on your computer (`STORAGE_BACKEND=local`)**: media is written to `MEDIA_DIR` (bind-mounted into the
   `backend`, `worker` and `beat` containers at `/data/media`). On Linux set `LOCAL_UID` / `LOCAL_GID` to your
   user's ids so you own the files; Docker Desktop on macOS/Windows needs no change. On Windows use forward
@@ -52,6 +54,34 @@ Build without Chromium (smaller image, HTTP-only fetching):
 - **Database**: point `DATABASE_URL` at RDS / Cloud SQL / Neon (`postgresql+psycopg://…`). Tables are created
   at start-up; `schema.sql` is provided for review or manual creation.
 - **Redis**: Elasticache / Upstash / Memorystore via `REDIS_URL`.
+
+### Using your laptop as S3-compatible storage
+
+The app's S3 backend can talk to MinIO, which is an S3-compatible server and stores objects on the laptop's
+disk; this does not create an AWS S3 account or AWS storage bill. The laptop must stay powered on and online.
+The MinIO API is bound to localhost, its admin console is not published, and the bootstrap creates a
+bucket-scoped app key for the backend.
+
+1. Install and start Docker Desktop. Get MinIO AIStor's free single-node license from its official
+   [pricing page](https://www.min.io/pricing), then save the downloaded license as
+   `storage/minio.license`. The current official container requires this license.
+2. Copy `.env.storage.example` to `.env.storage` and set unique strong values for all four credentials.
+   Keep `S3_BUCKET=ame-media` to match the bucket-scoped policy. Keep `.env.storage` private; it is
+   git-ignored.
+3. Start the storage service from the repository root:
+   `docker compose --env-file .env.storage -f docker-compose.storage.yml up -d`
+   The actual object files are stored under `./media` on the laptop.
+4. Sign in to Tailscale on the laptop, enable Funnel for the tailnet, then expose only the MinIO API port
+   with `tailscale funnel --bg 9000`. Do not expose port `9001` (the MinIO admin console). The Funnel URL
+   is public HTTPS; keep the app S3 key secret and use only that key in the deployed backend.
+5. Configure the backend and worker's environment on the hosting provider:
+   `STORAGE_BACKEND=minio`, `S3_ENDPOINT_URL=https://<your-funnel-hostname>`, `S3_REGION=us-east-1`,
+   `S3_BUCKET=ame-media`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` from `.env.storage`.
+
+This keeps media on the laptop, but Render must be able to reach the Funnel URL. Tailscale must remain
+connected, Docker and MinIO must remain running, and the laptop must not sleep. If the current network
+blocks Tailscale or Docker Desktop is unavailable, the endpoint will not work until connectivity is fixed.
+The Funnel command and URL should be verified with `tailscale funnel status` after signing in.
 
 ### Backups
 
@@ -93,7 +123,7 @@ All settings are environment variables (see `.env.example` and `backend/app/conf
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `STORAGE_BACKEND` | `s3` | `s3` (S3-compatible) or `local` (folder on your computer) |
+| `STORAGE_BACKEND` | `s3` | `s3` (AWS/S3Proxy), `minio` (self-hosted S3-compatible), or `local` (folder on this computer) |
 | `APP_PORT` | `8080` | Host port exposed by nginx |
 | `MEDIA_DIR` | `./media` | Host folder used when `STORAGE_BACKEND=local` (Docker) |
 | `STORAGE_LOCAL_ROOT` | `/data/media` | Folder path the app writes to when `STORAGE_BACKEND=local` |

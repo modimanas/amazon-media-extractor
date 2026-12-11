@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   DownloadIcon, FilmIcon, HistoryIcon, ImagesIcon, LayoutDashboardIcon, MenuIcon, PackageIcon, PlusIcon, SparklesIcon, XIcon,
 } from "lucide-react";
@@ -45,13 +45,13 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 
 function Brand() {
   return (
-    <Link href="/" className="flex items-center gap-2.5 px-2">
-      <div className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+    <Link href="/" className="flex min-w-0 items-center gap-2.5 px-2">
+      <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
         <SparklesIcon className="size-4" />
       </div>
-      <div className="leading-tight">
-        <div className="text-sm font-semibold">Media Extractor</div>
-        <div className="text-[11px] text-muted-foreground">Amazon product assets</div>
+      <div className="min-w-0 leading-tight">
+        <div className="whitespace-nowrap text-sm font-semibold">Media Extractor</div>
+        <div className="truncate text-[11px] text-muted-foreground">Amazon product assets</div>
       </div>
     </Link>
   );
@@ -59,11 +59,40 @@ function Brand() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const sidebarCloseRef = useRef<HTMLButtonElement>(null);
+  const hasMounted = useRef(false);
+
+  useEffect(() => {
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
+    (sidebarOpen ? sidebarCloseRef : sidebarToggleRef).current?.focus();
+  }, [sidebarOpen]);
+
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r bg-sidebar p-3 lg:flex">
-        <div className="py-2">
+      <aside
+        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r bg-sidebar p-3 transition-transform duration-300 ease-in-out motion-reduce:transition-none lg:flex",
+          !sidebarOpen && "pointer-events-none -translate-x-full",
+        )}
+      >
+        <div className="relative py-2 pr-8">
           <Brand />
+          <button
+            onClick={() => setSidebarOpen(false)}
+            ref={sidebarCloseRef}
+            className="absolute right-0 top-2 rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Close sidebar"
+            title="Close sidebar"
+          >
+            <XIcon className="size-4" />
+          </button>
         </div>
         <div className="mt-6 flex-1">
           <NavLinks />
@@ -95,8 +124,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <main className="lg:pl-60">
-        <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{children}</div>
+      <main className={cn("transition-[padding] duration-300 ease-in-out motion-reduce:transition-none", sidebarOpen ? "lg:pl-60" : "lg:pl-0")}>
+        <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+          {!sidebarOpen && (
+            <button
+              onClick={() => setSidebarOpen(true)}
+              ref={sidebarToggleRef}
+              className="fixed left-3 top-3 z-40 hidden size-9 items-center justify-center rounded-md border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex"
+              aria-label="Open sidebar"
+              title="Open sidebar"
+            >
+              <MenuIcon className="size-4" />
+            </button>
+          )}
+          {children}
+        </div>
       </main>
     </div>
   );

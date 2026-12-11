@@ -87,6 +87,7 @@ class S3Storage(Storage):
         from botocore.config import Config
 
         s = get_settings()
+        self.backend = s.storage_backend
         self.bucket = s.s3_bucket
         self.client = boto3.client(
             "s3",
@@ -109,7 +110,19 @@ class S3Storage(Storage):
         self.client.put_object(Bucket=self.bucket, Key=_check_key(key), Body=data, ContentType=content_type)
 
     def put_file(self, key, path, content_type):
-        self.client.upload_file(path, self.bucket, _check_key(key), ExtraArgs={"ContentType": content_type})
+        key = _check_key(key)
+        if self.backend == "rustfs" and os.path.getsize(path) <= 5 * 1024**3:
+            # Avoid RustFS multipart completion, which currently fails for uploaded parts.
+            with open(path, "rb") as body:
+                self.client.put_object(
+                    Bucket=self.bucket,
+                    Key=key,
+                    Body=body,
+                    ContentLength=os.path.getsize(path),
+                    ContentType=content_type,
+                )
+            return
+        self.client.upload_file(path, self.bucket, key, ExtraArgs={"ContentType": content_type})
 
     def open_stream(self, key, chunk=1024 * 256):
         obj = self.client.get_object(Bucket=self.bucket, Key=_check_key(key))
@@ -140,7 +153,12 @@ def get_storage() -> Storage:
     global _storage
     if _storage is None:
         s = get_settings()
-        _storage = S3Storage() if s.storage_backend == "s3" else LocalStorage(s.storage_local_root)
+        if s.storage_backend in ("s3", "minio", "rustfs"):
+            _storage = S3Storage()
+        elif s.storage_backend == "local":
+            _storage = LocalStorage(s.storage_local_root)
+        else:
+            raise ValueError(f"Unsupported storage backend: {s.storage_backend}")
     return _storage
 
 
