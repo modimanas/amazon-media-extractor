@@ -1,4 +1,6 @@
 FROM python:3.12-slim AS base
+COPY --from=tailscale/tailscale:latest /usr/local/bin/tailscale /usr/local/bin/tailscale
+COPY --from=tailscale/tailscale:latest /usr/local/bin/tailscaled /usr/local/bin/tailscaled
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 ARG INSTALL_PLAYWRIGHT=true
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl && rm -rf /var/lib/apt/lists/*
@@ -13,4 +15,4 @@ RUN useradd -m -u 10001 app && mkdir -p /data/media && chown -R app /data /app &
 ENV HOME=/tmp
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["sh", "-c", "tailscaled --tun=userspace-networking --state=mem: --socket=/tmp/tailscaled.sock --socks5-server=127.0.0.1:1055 & sleep 5; tailscale --socket=/tmp/tailscaled.sock up --auth-key=\"$TS_AUTHKEY\" --hostname=render-backend --accept-dns=false --timeout=60s && tailscale --socket=/tmp/tailscaled.sock status && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
